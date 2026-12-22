@@ -3,12 +3,12 @@
   "owner": {
     "name": "smokedindia"
   },
-  "description": "HWP/HWPX conversion tools for Claude Code on macOS",
+  "description": "HWP/HWPX conversion and editing tools for Claude Code on macOS and Windows",
   "plugins": [
     {
       "name": "hwpkit",
       "source": "./",
-      "description": "Convert .hwp to .hwpx (headless), export to PDF/.hwp/.docx via Hancom Office for Mac, compare .hwpx files."
+      "description": "Convert .hwp to .hwpx and PDF (headless), edit .hwpx (highlighter, pictures, table rows), compare .hwpx files; .docx via Hancom Office for Mac."
     }
   ]
 }

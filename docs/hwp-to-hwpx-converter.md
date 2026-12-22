@@ -1,4 +1,4 @@
-# Design: hwpkit, verified HWP → HWPX conversion and editing on macOS
+# Design: hwpkit, verified HWP → HWPX conversion and editing
 
 ## Status
 
@@ -7,6 +7,8 @@
 | `.hwp` → `.hwpx` with the headless Java engine (`engine_java.py`, `java/`) | implemented, default route (~0.1–0.2 s per small document, no GUI) |
 | Hancom Office GUI export to `.pdf`, `.hwp`, `.docx`, `.odt`, … (`hancom_export.py`) | implemented |
 | Hancom GUI as fallback when the Java engine fails on `.hwp` → `.hwpx` | implemented (notice on stderr; never for encrypted input) |
+| rhwp engine, `.hwp` → `.hwpx`/PDF and `.hwpx` → `.hwp`/PDF on macOS, Windows, Linux (`engine_rhwp.py`) | implemented |
+| `.hwpx` edits: highlighter, pictures, table rows and cells (`hwpx_edit.py`) | implemented |
 | HWPX content comparer (`hwpx_compare.py`) | implemented |
 | Job directory, `edit` ops, `verify` (inventory + render diff), `rollback`, `doctor`, Claude skill | **planned** (design below, not built) |
 
@@ -26,7 +28,8 @@ government On-Nara document system from May 2026), so this conversion is becomin
 
 ## Constraints
 
-- macOS only (Apple Silicon assumed). LibreOffice cannot write HWPX. A JDK is needed (`brew install openjdk`).
+- The Java and Hancom engines are macOS only (Apple Silicon assumed); rhwp covers Windows and Linux.
+  LibreOffice cannot write HWPX. The Java engine needs a JDK (`brew install openjdk`).
 - Hancom Office HWP for Mac (tested: 12.30) has **no AppleScript dictionary**; automation is System
   Events GUI scripting, which needs the Accessibility permission for the app that runs the script.
 - Licenses: neolord0 hwplib / hwpxlib / hwp2hwpx are Apache-2.0 (used). pyhwpxlib is mostly BSL-1.1 and
@@ -35,10 +38,11 @@ government On-Nara document system from May 2026), so this conversion is becomin
 
 ## Implemented
 
-### Routing (`hancom_export.py INPUT --to FMT [-o OUT] [--force] [--engine auto|java|hancom]`)
+### Routing (`hancom_export.py INPUT --to FMT [-o OUT] [--force] [--engine auto|java|rhwp|hancom]`)
 
-- `auto` (default): `.hwp` → `.hwpx` goes to the Java engine. Every other conversion, and `.hwp` → `.hwpx`
-  when the Java engine fails, goes to Hancom. Encrypted input never falls back (Hancom would hang on a
+- `auto` (default): `.hwp` → `.hwpx` tries Java, then rhwp, then Hancom, skipping engines that are
+  not installed. Every other conversion goes to Hancom if it is installed, else to rhwp (PDF and `.hwp`
+  only). Java output with malformed XML counts as a failure. Encrypted input never falls back (Hancom would hang on a
   password prompt).
 - `--engine java` only accepts `.hwp` → `.hwpx`; `--engine hancom` forces the GUI.
 - Lossy targets (`docx`, `odt`, `html`, `rtf`, `txt`) print a warning; Hancom's compatibility prompt is accepted.
@@ -46,7 +50,7 @@ government On-Nara document system from May 2026), so this conversion is becomin
 
 Exit codes: 0 ok, 10 encrypted, 11 bad input, 12 unsupported (only with `--engine java`; `auto` falls back to Hancom), 16 output exists, 20 environment, 21 Hancom cleanup
 failed, 22 Hancom busy, 23 Hancom unavailable (no Accessibility grant, foreign documents open, GUI
-timeout), 24 Java conversion failed. Every nonzero exit prints one line
+timeout), 24 Java conversion failed, 25 rhwp conversion failed. Every nonzero exit prints one line
 `hwpkit: <CODE>: <file>: <reason>` to stderr.
 
 ### Java engine

@@ -46,8 +46,17 @@ Also fall back when the Java output's inventory diff against the original is non
 
 **Priority:** P3.
 
+### Real highlighter marks in rendered output
+
+**What:** rhwp's PDF/PNG output leaves out 형광펜 marks, so an export of a highlighted document looks
+unhighlighted. Re-check when `VERSION` in `engine_rhwp.py` is raised.
+
+**Priority:** P3.
+
 ## Completed
 
+- rhwp engine (`engine_rhwp.py`): headless `.hwp` → `.hwpx`, PDF and `.hwpx` → `.hwp`, also on Windows.
+- `hwpx_edit.py`: highlighter, picture size/position, table rows and cells.
 - Headless Java engine for `.hwp` → `.hwpx` (`make install`, `engine_java.py`), default route with
   Hancom GUI fallback.
 - Hancom GUI export to pdf / hwp / docx / odt / … with lock, temp copies and foreign-document guard.
