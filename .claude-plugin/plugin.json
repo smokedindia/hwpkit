@@ -1,7 +1,7 @@
 {
   "name": "hwpkit",
-  "description": "Convert Hangul HWP documents on macOS: .hwp to .hwpx headless (Java), and to PDF/.hwp/.docx via Hancom Office HWP for Mac; compare .hwpx files for lost content.",
-  "version": "0.1.0",
+  "description": "Convert and edit Hangul HWP documents on macOS and Windows: .hwp to .hwpx and PDF headless, highlighter, pictures and table rows in .hwpx, .docx via Hancom Office HWP for Mac; compare .hwpx files for lost content.",
+  "version": "0.2.0",
   "keywords": [
     "hwp",
     "hwpx",
@@ -9,7 +9,8 @@
     "hangul",
     "korean",
     "pdf",
-    "macos"
+    "macos",
+    "windows"
   ],
   "author": {
     "name": "smokedindia",

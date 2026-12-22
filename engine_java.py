@@ -15,6 +15,7 @@ import os
 import secrets
 import shutil
 import subprocess
+import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
 
@@ -131,12 +132,27 @@ def convert(src: Path, dest: Path, timeout: float = 120) -> None:
             raise JavaEngineError(_EXIT_CODES.get(proc.returncode, "failed"), _message(proc))
         if not tmp.is_file() or tmp.stat().st_size == 0:
             raise JavaEngineError("failed", "java engine exited 0 but wrote no output")
+        _check_xml(tmp)
         os.replace(tmp, dest)
     finally:
         _remove(tmp)
         # Convert.java writes <tmp>.tmp-<pid> first; a killed JVM can leave it behind.
         for leftover in tmp.parent.glob(tmp.name + ".tmp-*"):
             _remove(leftover)
+
+
+def _check_xml(hwpx: Path) -> None:
+    """hwp2hwpx can copy control characters from the source, which makes the XML unreadable."""
+    try:
+        with zipfile.ZipFile(hwpx) as zf:
+            for name in zf.namelist():
+                if name.endswith((".xml", ".hpf")):
+                    try:
+                        ET.fromstring(zf.read(name))
+                    except ET.ParseError as e:
+                        raise JavaEngineError("failed", f"output has malformed XML in {name}: {e}") from e
+    except zipfile.BadZipFile as e:
+        raise JavaEngineError("failed", f"output is not a valid zip: {e}") from e
 
 
 def _message(proc: subprocess.CompletedProcess) -> str:

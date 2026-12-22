@@ -584,6 +584,9 @@ def print_human(report: dict) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    for stream in (sys.stdout, sys.stderr):  # Korean text on Windows consoles
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(description="Compare two HWPX files for content fidelity.")
     ap.add_argument("a", help="first .hwpx file")
     ap.add_argument("b", help="second .hwpx file")
