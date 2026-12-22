@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
-"""Export HWP/HWPX documents through Hancom Office HWP for Mac (GUI scripting).
+"""Convert HWP/HWPX documents: headless engines where possible, else Hancom Office HWP for Mac.
 
     hancom_export.py INPUT --to hwpx|hwp|pdf|docx|odt [-o OUTPUT] [--force]
+
+Engines: hwp2hwpx (engine_java.py), rhwp (engine_rhwp.py; also on Windows and Linux), and the
+Hancom GUI, which is what the rest of this docstring describes.
 
 Hancom for Mac has no AppleScript dictionary, so this drives its menus through
 System Events. The responsible app for the Accessibility grant is the process
@@ -28,6 +31,9 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+
+import engine_java
+import engine_rhwp
 
 APP = "Hancom Office HWP"
 LOCK = Path.home() / ".cache" / "hwpkit" / "hancom.lock"
@@ -67,6 +73,7 @@ EXIT = {
     "busy": 22,
     "hancom_unavailable": 23,
     "java_failed": 24,
+    "rhwp_failed": 25,
 }
 
 
@@ -453,15 +460,48 @@ def java_route(src: Path, fmt: str, engine: str) -> bool:
 
 def export_java(src: Path, out: Path) -> Path:
     try:
-        import engine_java  # local module next to this script
-    except ImportError as e:
-        raise HwpkitError("env", "java engine not installed (engine_java.py)") from e
-    try:
         engine_java.convert(src, out)
     except engine_java.JavaEngineError as e:
         code = e.code if e.code in {"encrypted", "bad_input", "unsupported", "env"} else "java_failed"
         raise HwpkitError(code, f"java engine: {e}") from e
     return out
+
+
+def export_rhwp(src: Path, out: Path) -> Path:
+    try:
+        engine_rhwp.convert(src, out)
+    except engine_rhwp.RhwpError as e:
+        code = e.code if e.code in {"encrypted", "env"} else "rhwp_failed"
+        raise HwpkitError(code, f"rhwp engine: {e}") from e
+    return out
+
+
+def hancom_installed() -> bool:
+    return sys.platform == "darwin" and Path(f"/Applications/{APP}.app").exists()
+
+
+def engines(src: Path, fmt: str, engine: str) -> list[str]:
+    """Engines to try, in order."""
+    suffix = src.suffix.lower()
+    if engine == "java":
+        java_route(src, fmt, engine)  # raises when Java cannot do it
+        return ["java"]
+    if engine == "rhwp" and not engine_rhwp.supports(suffix, fmt):
+        raise HwpkitError("bad_input", f"--engine rhwp cannot convert {suffix} to .{fmt}")
+    if engine != "auto":
+        return [engine]
+    rhwp = ["rhwp"] if engine_rhwp.supports(suffix, fmt) and engine_rhwp.available() else []
+    hancom = ["hancom"] if hancom_installed() else []
+    if java_route(src, fmt, engine):
+        order = (["java"] if engine_java.available() else []) + rhwp + hancom
+    else:
+        # Hancom's own PDF and .hwp are the reference; rhwp stands in only where Hancom is missing.
+        order = hancom or rhwp
+    if not order:
+        if engine_rhwp.supports(suffix, fmt):
+            raise HwpkitError("env", f"no engine installed; {engine_rhwp.INSTALL_HINT}")
+        raise HwpkitError("env", f"{suffix} to .{fmt} needs {APP} for Mac")
+    return order
 
 
 def export(src: Path, fmt: str, dest: Path, force: bool, engine: str = "auto") -> Path:
@@ -472,16 +512,19 @@ def export(src: Path, fmt: str, dest: Path, force: bool, engine: str = "auto") -
     if dest == src:
         raise HwpkitError("output_exists", "output would replace the input file; choose another -o")
     check_container(src)
-    if java_route(src, fmt, engine):
-        out = resolve_output_path(dest, force)
+    order = engines(src, fmt, engine)
+    for i, name in enumerate(order):
         try:
-            return export_java(src, out)
+            if name == "hancom":
+                return export_hancom(src, fmt, dest, force)
+            out = resolve_output_path(dest, force)
+            return (export_java if name == "java" else export_rhwp)(src, out)
         except HwpkitError as e:
             # Encrypted files would hang Hancom on a password prompt; never fall back.
-            if engine == "java" or e.code == "encrypted":
+            if i + 1 == len(order) or e.code in {"encrypted", "output_exists"}:
                 raise
-            print(f"hwpkit: java engine failed ({e}); falling back to Hancom GUI", file=sys.stderr)
-    return export_hancom(src, fmt, dest, force)
+            print(f"hwpkit: {name} engine failed ({e}); falling back to {order[i + 1]}", file=sys.stderr)
+    raise AssertionError("engines() never returns an empty list")
 
 
 def export_hancom(src: Path, fmt: str, dest: Path, force: bool) -> Path:
@@ -528,13 +571,16 @@ def export_hancom(src: Path, fmt: str, dest: Path, force: bool) -> Path:
 
 
 def main(argv: list[str] | None = None) -> int:
+    for stream in (sys.stdout, sys.stderr):  # Korean text on Windows consoles
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     p.add_argument("input", type=Path)
     p.add_argument("--to", required=True, choices=sorted(FORMATS | {"pdf"}))
     p.add_argument("-o", "--output", type=Path)
     p.add_argument("--force", action="store_true", help="overwrite an existing output")
-    p.add_argument("--engine", choices=["auto", "java", "hancom"], default="auto",
-                   help="auto: headless Java for .hwp->.hwpx, Hancom GUI for the rest or on failure")
+    p.add_argument("--engine", choices=["auto", "java", "rhwp", "hancom"], default="auto",
+                   help="auto: java, rhwp, then Hancom for .hwp->.hwpx; Hancom if installed, else rhwp, for the rest")
     a = p.parse_args(argv)
     dest = a.output or a.input.with_suffix(f".{a.to}")
     if a.to in LOSSY:
